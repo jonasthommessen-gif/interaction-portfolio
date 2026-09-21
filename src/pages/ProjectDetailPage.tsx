@@ -1,7 +1,10 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, useParams } from 'react-router-dom'
+import { InlinePageLoader } from '../components/InlinePageLoader'
 import { SectionBlock } from '../components/SectionBlock'
+import { collectProjectMedia } from '../lib/collectProjectMedia'
 import { fetchProjectBySlug } from '../lib/cms'
+import { preloadMedia } from '../lib/preloadMedia'
 import type { Project } from '../types/cms'
 import { NotFoundPage } from './NotFoundPage'
 import styles from './ProjectDetailPage.module.css'
@@ -24,10 +27,33 @@ export function ProjectDetailPage() {
       setProject(undefined)
       return
     }
+
+    let cancelled = false
     setProject(null)
-    fetchProjectBySlug(slug)
-      .then(setProject)
-      .catch(() => setProject(undefined))
+
+    async function load() {
+      try {
+        const data = await fetchProjectBySlug(slug!)
+        if (cancelled) return
+        if (!data) {
+          setProject(undefined)
+          return
+        }
+        await preloadMedia(collectProjectMedia(data, { bufferVideos: true }), {
+          timeoutMs: 20000,
+          concurrency: 4,
+        })
+        if (cancelled) return
+        setProject(data)
+      } catch {
+        if (!cancelled) setProject(undefined)
+      }
+    }
+
+    void load()
+    return () => {
+      cancelled = true
+    }
   }, [slug])
 
   useEffect(() => {
@@ -207,9 +233,7 @@ export function ProjectDetailPage() {
   if (project === null) {
     return (
       <main className={`page ${styles.page}`}>
-        <div className={`container ${styles.grid}`}>
-          <p className={styles.placeholder}>Loading project…</p>
-        </div>
+        <InlinePageLoader label="Loading project" />
       </main>
     )
   }

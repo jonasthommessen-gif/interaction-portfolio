@@ -23,7 +23,8 @@ const VISUALLY_IDLE_INTENSITY = 0.06
 
 const STRIP_SEGMENT_H = 1024
 const STRIP_TARGET_W = 677
-const VERTICAL_STRETCH = 7
+/** Lower stretch = smaller offline stack, cheaper drawImage (was 7). */
+const VERTICAL_STRETCH = 3
 const STRETCHED_SEGMENT_H = Math.floor(STRIP_SEGMENT_H * VERTICAL_STRETCH)
 
 const KNOCKOUT_LUM_MIN = 0.04
@@ -33,9 +34,6 @@ const KNOCKOUT_LUM_MAX = 0.3
 const JOIN_BLEND_FRAC = 0.45
 const LOOP_BLEND_FRAC = 0.28
 const ALIGN_SHIFT_MAX = 28
-
-const BRIGHT_LUM_MIN = 0.2
-const BRIGHT_LUM_MAX = 0.42
 
 function smoothstep(edge0: number, edge1: number, x: number) {
   const t = clamp01((x - edge0) / (edge1 - edge0))
@@ -67,27 +65,6 @@ function knockOutDarkBackground(img: HTMLImageElement): HTMLCanvasElement {
 
   ctx.putImageData(imageData, 0, 0)
   return canvas
-}
-
-function extractBrightLayer(source: HTMLCanvasElement): HTMLCanvasElement {
-  const out = document.createElement('canvas')
-  out.width = source.width
-  out.height = source.height
-  const ctx = out.getContext('2d')
-  if (!ctx) return source
-
-  ctx.drawImage(source, 0, 0)
-  const imageData = ctx.getImageData(0, 0, out.width, out.height)
-  const { data } = imageData
-
-  for (let i = 0; i < data.length; i += 4) {
-    const lum = pixelLuminance(data[i]!, data[i + 1]!, data[i + 2]!)
-    const keep = smoothstep(BRIGHT_LUM_MIN, BRIGHT_LUM_MAX, lum)
-    data[i + 3] = Math.round(data[i + 3]! * keep)
-  }
-
-  ctx.putImageData(imageData, 0, 0)
-  return out
 }
 
 function loadImage(url: string): Promise<HTMLImageElement> {
@@ -308,7 +285,6 @@ function buildStackedStrip(strips: HTMLCanvasElement[]): HTMLCanvasElement {
 
 type FieldTextures = {
   base: HTMLCanvasElement
-  bright: HTMLCanvasElement
 }
 
 async function buildFieldTextures(): Promise<FieldTextures> {
@@ -316,44 +292,30 @@ async function buildFieldTextures(): Promise<FieldTextures> {
   const knocked = images.map(knockOutDarkBackground)
   const base = buildStackedStrip(knocked)
 
-  return {
-    base,
-    bright: extractBrightLayer(base),
-  }
+  return { base }
 }
 
 type TextureGrade = {
   alpha: number
-  brightness: number
-  contrast: number
-  saturation: number
   scrollSpeed: number
-  brightAlpha: number
 }
 
 type DensityLayer = {
   scrollMul: number
   phase: number
   alpha: number
-  brightMul: number
 }
 
+/** At most one extra density layer — keeps draw calls low for ≥30fps. */
 function densityLayers(intensity: number): DensityLayer[] {
   const t = smoothstep(0.04, 0.92, intensity)
-  const layers: DensityLayer[] = [{ scrollMul: 1, phase: 0, alpha: 1, brightMul: 1 }]
+  const layers: DensityLayer[] = [{ scrollMul: 1, phase: 0, alpha: 1 }]
 
-  if (t < 0.32) return layers
+  if (t >= 0.55) {
+    layers.push({ scrollMul: 1.28, phase: 48, alpha: 0.42 })
+  }
 
-  const boost = smoothstep(0.32, 0.94, t)
-  const extras: DensityLayer[] = [
-    { scrollMul: 1.2, phase: 42, alpha: 0.52, brightMul: 1.12 },
-    { scrollMul: 1.42, phase: 96, alpha: 0.4, brightMul: 1.26 },
-    { scrollMul: 1.68, phase: 158, alpha: 0.3, brightMul: 1.42 },
-    { scrollMul: 2.05, phase: 228, alpha: 0.22, brightMul: 1.65 },
-  ]
-
-  const count = Math.round(lerp(1, extras.length, boost))
-  return [...layers, ...extras.slice(0, count)]
+  return layers
 }
 
 function textureGrade(intensity: number, speed: number): TextureGrade {
@@ -361,13 +323,9 @@ function textureGrade(intensity: number, speed: number): TextureGrade {
   const hi = Math.pow(t, 0.62)
 
   return {
-    alpha: Math.max(0.34, lerp(0.3, 1.08, t)),
-    brightness: lerp(0.8, 1.0, t),
-    contrast: lerp(1.24, 1.62, t),
-    saturation: lerp(0.84, 1.1, t),
-    scrollSpeed:
-      Math.max(90, lerp(90, 500, hi)) * lerp(0.95, 1.75, speed),
-    brightAlpha: lerp(0.38, 0.92, hi),
+    // Bake former brightness/contrast into alpha — avoids per-frame ctx.filter.
+    alpha: Math.max(0.34, lerp(0.3, 1.05, t)),
+    scrollSpeed: Math.max(90, lerp(90, 500, hi)) * lerp(0.95, 1.75, speed),
   }
 }
 
@@ -394,7 +352,6 @@ function drawFieldLayer(
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
   ctx.globalAlpha = alpha
-  ctx.filter = `brightness(${grade.brightness}) contrast(${grade.contrast}) saturate(${grade.saturation})`
 
   let remaining = sh
   let destY = 0
@@ -427,16 +384,7 @@ function drawDensityStack(
   for (const layer of layers) {
     const layerScroll = scrollY * layer.scrollMul + layer.phase
     const layerPresence = presence * layer.alpha
-
     drawFieldLayer(ctx, dims, textures.base, layerScroll, grade, layerPresence)
-    drawFieldLayer(
-      ctx,
-      dims,
-      textures.bright,
-      layerScroll * layer.brightMul,
-      grade,
-      grade.brightAlpha * layerPresence,
-    )
   }
 }
 
@@ -464,13 +412,12 @@ export function chargingFlowMode(): MotionMode<MotionParams, MotionDerivedState>
   return {
     id: 'chargingFlow',
     init: () => {
-      fieldTextures = null
-      loadStarted = false
+      // Keep textures across resize — rebuilding the strip stack is very expensive.
       scrollY = 0
       smoothIntensity = 0.5
       smoothSpeed = 0.5
       smoothBrightness = 0.5
-      startTextureLoad()
+      if (!fieldTextures) startTextureLoad()
     },
 
     update: (dt, params, derived) => {
@@ -504,7 +451,11 @@ export function chargingFlowMode(): MotionMode<MotionParams, MotionDerivedState>
 
       ctx.globalCompositeOperation = 'source-over'
       ctx.globalAlpha = 1
-      ctx.filter = 'none'
+    },
+
+    dispose: () => {
+      fieldTextures = null
+      loadStarted = false
     },
   }
 }

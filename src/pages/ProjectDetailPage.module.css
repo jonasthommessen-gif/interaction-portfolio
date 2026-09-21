@@ -142,6 +142,22 @@
   gap: 0;
   min-width: 0;
   padding-right: 12px;
+  /* Thin scrollbar only when section list overflows (desktop). */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.sectionNav::-webkit-scrollbar {
+  width: 4px;
+}
+
+.sectionNav::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sectionNav::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 2px;
 }
 
 .sectionLink {
@@ -271,15 +287,29 @@
     margin-top: 0;
   }
 
-  /* Sidebar is fixed, own layer; no scroll. overflow-x: visible so separator can extend to viewport left */
+  /* Fixed sidebar: intro pinned; section nav scrolls only when clipped */
   .sidebarInner {
     position: fixed;
     top: 10px;
     left: 12px;
     width: var(--sidebar-width);
     max-height: calc(100dvh - 10px);
+    display: flex;
+    flex-direction: column;
     overflow-x: visible;
     overflow-y: hidden;
+  }
+
+  .sidebarIntro,
+  .separator {
+    flex-shrink: 0;
+  }
+
+  .sectionNav {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
 }
 

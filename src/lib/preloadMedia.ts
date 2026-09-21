@@ -3,8 +3,13 @@
 export type PreloadTarget = {
   src: string
   type?: 'image' | 'video'
-  /** Prefer poster for video covers when available. */
+  /** Prefer poster for video covers when available (unless buffer is set). */
   poster?: string
+  /**
+   * When true for videos, wait until enough data is buffered to play (canplay)
+   * after optionally loading the poster. Used on project detail.
+   */
+  buffer?: boolean
 }
 
 const DEFAULT_TIMEOUT_MS = 8000
@@ -50,10 +55,10 @@ function preloadImage(src: string): Promise<void> {
   })
 }
 
-function preloadVideo(src: string): Promise<void> {
+function preloadVideo(src: string, mode: 'metadata' | 'canplay'): Promise<void> {
   return new Promise((resolve, reject) => {
     const video = document.createElement('video')
-    video.preload = 'metadata'
+    video.preload = mode === 'canplay' ? 'auto' : 'metadata'
     video.muted = true
     video.playsInline = true
 
@@ -76,8 +81,8 @@ function preloadVideo(src: string): Promise<void> {
       reject(new Error(`Failed to load video: ${src}`))
     }
 
-    // metadata is enough to prove the asset is reachable without decoding frames.
-    video.addEventListener('loadedmetadata', onReady, { once: true })
+    const readyEvent = mode === 'canplay' ? 'canplay' : 'loadedmetadata'
+    video.addEventListener(readyEvent, onReady, { once: true })
     video.addEventListener('error', onError, { once: true })
     video.src = src
     video.load()
@@ -90,11 +95,16 @@ async function preloadOne(target: PreloadTarget): Promise<void> {
 
   if (target.type === 'video') {
     const poster = target.poster?.trim()
+    if (target.buffer) {
+      if (poster) await preloadImage(poster)
+      await preloadVideo(src, 'canplay')
+      return
+    }
     if (poster) {
       await preloadImage(poster)
       return
     }
-    await preloadVideo(src)
+    await preloadVideo(src, 'metadata')
     return
   }
 
@@ -141,7 +151,7 @@ export async function preloadMedia(
   const unique: PreloadTarget[] = []
 
   for (const target of targets) {
-    const key = `${target.type ?? 'image'}|${target.poster?.trim() || target.src.trim()}`
+    const key = `${target.type ?? 'image'}|${target.src.trim()}|${target.poster?.trim() ?? ''}|${target.buffer ? 'b' : ''}`
     if (!target.src?.trim() && !target.poster?.trim()) continue
     if (seen.has(key)) continue
     seen.add(key)
