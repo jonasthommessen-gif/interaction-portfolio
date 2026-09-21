@@ -440,13 +440,16 @@ export async function uploadPortfolioMedia(
       // Fall through to raw upload
     } else {
       const id = crypto.randomUUID()
-      const entries = (Object.entries(optimized.blobs) as [string, Blob][]).filter(([, b]) => !!b)
+      const entries = (Object.entries(optimized.blobs) as [string, Blob][])
+        .filter(([, b]) => b != null && b.size > 0)
       const uploaded: { width: number; url: string }[] = []
 
       for (const [wStr, blob] of entries) {
         const w = Number(wStr)
         const path = `${folder}/${id}-${w}.webp`
-        const { error } = await supabase.storage.from('portfolio-media').upload(path, blob, {
+        // ArrayBuffer avoids Storage "No content provided" that bare canvas Blobs can trigger
+        const body = await blob.arrayBuffer()
+        const { error } = await supabase.storage.from('portfolio-media').upload(path, body, {
           cacheControl: '31536000',
           upsert: false,
           contentType: 'image/webp',
@@ -459,16 +462,19 @@ export async function uploadPortfolioMedia(
         uploaded.push({ width: w, url: data.publicUrl })
       }
 
-      uploaded.sort((a, b) => a.width - b.width)
-      const primary = uploaded.find((u) => u.width === primaryW) ?? uploaded[uploaded.length - 1]!
-      const srcSet = uploaded.map((u) => `${u.url} ${u.width}w`).join(', ')
-      return {
-        url: primary.url,
-        srcSet,
-        width: optimized.width,
-        height: optimized.height,
-        error: null,
+      if (uploaded.length > 0) {
+        uploaded.sort((a, b) => a.width - b.width)
+        const primary = uploaded.find((u) => u.width === primaryW) ?? uploaded[uploaded.length - 1]!
+        const srcSet = uploaded.map((u) => `${u.url} ${u.width}w`).join(', ')
+        return {
+          url: primary.url,
+          srcSet,
+          width: optimized.width,
+          height: optimized.height,
+          error: null,
+        }
       }
+      // Empty variants — fall through to raw upload
     }
   }
 
