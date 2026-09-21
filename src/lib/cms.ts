@@ -424,6 +424,7 @@ export async function updateSiteSettings(patch: {
 
 /** Admin: upload a file to portfolio-media and return its public URL.
  * Images are optimized to WebP variants (640/1280/1920); videos upload as-is.
+ * Optimized variants are best-effort — original file upload is the reliable path.
  */
 export async function uploadPortfolioMedia(
   file: File,
@@ -431,65 +432,90 @@ export async function uploadPortfolioMedia(
 ): Promise<{ url?: string; srcSet?: string; width?: number; height?: number; error: string | null }> {
   if (!supabase) return { error: 'Database not configured' }
 
-  const { optimizeImageFile, pickPrimaryVariantWidth } = await import('./optimizeImageUpload')
-  const optimized = await optimizeImageFile(file)
+  const id = crypto.randomUUID()
+  const ext = (file.name.split('.').pop() || 'bin').toLowerCase()
+  const originalPath = `${folder}/${id}.${ext}`
 
-  if (optimized) {
+  // Always upload the original File first (input Files are known-good with Storage).
+  const { error: originalError } = await supabase.storage
+    .from('portfolio-media')
+    .upload(originalPath, file, {
+      cacheControl: '31536000',
+      upsert: false,
+    })
+  if (originalError) {
+    console.warn('CMS upload media:', originalError)
+    return { error: originalError.message }
+  }
+  const { data: originalData } = supabase.storage
+    .from('portfolio-media')
+    .getPublicUrl(originalPath)
+  const originalUrl = originalData.publicUrl
+
+  if (!file.type.startsWith('image/') || file.type.includes('svg')) {
+    return { url: originalUrl, error: null }
+  }
+
+  try {
+    const { optimizeImageFile, pickPrimaryVariantWidth } = await import('./optimizeImageUpload')
+    const optimized = await optimizeImageFile(file)
+    if (!optimized) return { url: originalUrl, error: null }
+
     const primaryW = pickPrimaryVariantWidth(optimized.blobs)
-    if (!primaryW || !optimized.blobs[primaryW]) {
-      // Fall through to raw upload
-    } else {
-      const id = crypto.randomUUID()
-      const entries = (Object.entries(optimized.blobs) as [string, Blob][])
-        .filter(([, b]) => b != null && b.size > 0)
-      const uploaded: { width: number; url: string }[] = []
-
-      for (const [wStr, blob] of entries) {
-        const w = Number(wStr)
-        const path = `${folder}/${id}-${w}.webp`
-        // ArrayBuffer avoids Storage "No content provided" that bare canvas Blobs can trigger
-        const body = await blob.arrayBuffer()
-        const { error } = await supabase.storage.from('portfolio-media').upload(path, body, {
-          cacheControl: '31536000',
-          upsert: false,
-          contentType: 'image/webp',
-        })
-        if (error) {
-          console.warn('CMS upload media variant:', error)
-          return { error: error.message }
-        }
-        const { data } = supabase.storage.from('portfolio-media').getPublicUrl(path)
-        uploaded.push({ width: w, url: data.publicUrl })
+    const entries = (Object.entries(optimized.blobs) as [string, Blob][]).filter(
+      ([, b]) => b != null && b.size > 0,
+    )
+    if (!primaryW || entries.length === 0) {
+      return {
+        url: originalUrl,
+        width: optimized.width,
+        height: optimized.height,
+        error: null,
       }
-
-      if (uploaded.length > 0) {
-        uploaded.sort((a, b) => a.width - b.width)
-        const primary = uploaded.find((u) => u.width === primaryW) ?? uploaded[uploaded.length - 1]!
-        const srcSet = uploaded.map((u) => `${u.url} ${u.width}w`).join(', ')
-        return {
-          url: primary.url,
-          srcSet,
-          width: optimized.width,
-          height: optimized.height,
-          error: null,
-        }
-      }
-      // Empty variants — fall through to raw upload
     }
-  }
 
-  const ext = file.name.split('.').pop() || 'bin'
-  const path = `${folder}/${crypto.randomUUID()}.${ext}`
-  const { error } = await supabase.storage.from('portfolio-media').upload(path, file, {
-    cacheControl: '3600',
-    upsert: false,
-  })
-  if (error) {
-    console.warn('CMS upload media:', error)
-    return { error: error.message }
+    const uploaded: { width: number; url: string }[] = []
+    for (const [wStr, blob] of entries) {
+      const w = Number(wStr)
+      const path = `${folder}/${id}-${w}.webp`
+      // Named File — bare Blobs/ArrayBuffers have been rejected as "No content provided"
+      const named = new File([blob], `${id}-${w}.webp`, { type: 'image/webp' })
+      const { error } = await supabase.storage.from('portfolio-media').upload(path, named, {
+        cacheControl: '31536000',
+        upsert: false,
+        contentType: 'image/webp',
+      })
+      if (error) {
+        console.warn('CMS upload media variant (non-fatal):', error)
+        continue
+      }
+      const { data } = supabase.storage.from('portfolio-media').getPublicUrl(path)
+      uploaded.push({ width: w, url: data.publicUrl })
+    }
+
+    if (uploaded.length === 0) {
+      return {
+        url: originalUrl,
+        width: optimized.width,
+        height: optimized.height,
+        error: null,
+      }
+    }
+
+    uploaded.sort((a, b) => a.width - b.width)
+    const primary = uploaded.find((u) => u.width === primaryW) ?? uploaded[uploaded.length - 1]!
+    const srcSet = uploaded.map((u) => `${u.url} ${u.width}w`).join(', ')
+    return {
+      url: primary.url,
+      srcSet,
+      width: optimized.width,
+      height: optimized.height,
+      error: null,
+    }
+  } catch (err) {
+    console.warn('CMS image optimize skipped:', err)
+    return { url: originalUrl, error: null }
   }
-  const { data } = supabase.storage.from('portfolio-media').getPublicUrl(path)
-  return { url: data.publicUrl, error: null }
 }
 
 /** Admin: create archive post with media. New post gets order = max(order) + 1 and visible = true so it appears at the end. */
