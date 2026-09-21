@@ -9,7 +9,7 @@ import { useNavbarInvert } from '../contexts/NavbarInvertContext'
 
 const MOBILE_BREAKPOINT = '(max-width: 820px)'
 
-export function Navbar() {
+export function Navbar({ deferLogoRive = false }: { deferLogoRive?: boolean }) {
   const isMobile = useMediaQuery(MOBILE_BREAKPOINT)
   const { invertLogo } = useNavbarInvert()
   const [isMobileNavExpanded, setIsMobileNavExpanded] = useState(false)
@@ -87,7 +87,7 @@ export function Navbar() {
                 aria-label="Open menu"
               >
                 <span className={styles.logoOnlyIcon}>
-                  <RiveLogoButton contracted invert={showCollapsed && invertLogo} />
+                  <RiveLogoButton contracted invert={showCollapsed && invertLogo} deferred={deferLogoRive} />
                 </span>
               </button>
             ) : (
@@ -98,7 +98,7 @@ export function Navbar() {
                   end
                   onSamePageTap={isMobile ? () => setIsMobileNavExpanded(false) : undefined}
                 >
-                  <RiveLogoButton />
+                  <RiveLogoButton deferred={deferLogoRive} />
                 </NavPill>
                 <NavPill
                   to="/projects"

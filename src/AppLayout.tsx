@@ -3,7 +3,6 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { NavbarInvertProvider } from './contexts/NavbarInvertContext'
 import { Navbar } from './components/Navbar'
 import { LoadingScreen } from './components/LoadingScreen'
-import { useTLEData } from './hooks/useTLEData'
 import { getProjectBySlug } from './content/projects'
 
 const SITE_TITLE = 'Jonas Thommessen'
@@ -24,19 +23,27 @@ function getPageMeta(pathname: string): { title: string; description: string } {
   return { title: `Not found | ${SITE_TITLE}`, description: DEFAULT_DESCRIPTION }
 }
 
-// Maximum time to wait for TLEs before showing the app anyway
+/** Home needs TLEs so the satellite overlay can draw before splash dismisses. */
+function needsTleGate(pathname: string) {
+  return pathname === '/'
+}
+
+/** Home/about keep a slightly longer brand splash; other routes dismiss sooner. */
+function minLoadingMs(pathname: string) {
+  return pathname === '/' || pathname === '/about' ? 1500 : 800
+}
+
 const TLE_TIMEOUT_MS = 5000
-// Minimum time the loading screen is shown — ensures animation plays through once
-const MIN_LOADING_MS = 1500
-// After TLEs load, wait this long so the overlay can run recomputeTrails and draw at least one frame
-const POST_TLE_DELAY_MS = 1200
+/** After TLEs load, brief settle so overlay can draw one frame (was 1200ms). */
+const POST_TLE_DELAY_MS = 400
 
 export function AppLayout() {
   const location = useLocation()
+  const pathname = location.pathname
+  const waitForTle = needsTleGate(pathname)
 
-  // Per-route document title and meta for SEO
   useEffect(() => {
-    const { title, description } = getPageMeta(location.pathname)
+    const { title, description } = getPageMeta(pathname)
     document.title = title
     const metaDesc = document.querySelector('meta[name="description"]')
     if (metaDesc) metaDesc.setAttribute('content', description)
@@ -45,18 +52,15 @@ export function AppLayout() {
     const ogDesc = document.querySelector('meta[property="og:description"]')
     if (ogDesc) ogDesc.setAttribute('content', description)
     const ogUrl = document.querySelector('meta[property="og:url"]')
-    if (ogUrl && typeof window !== 'undefined') ogUrl.setAttribute('content', window.location.origin + location.pathname)
-  }, [location.pathname])
+    if (ogUrl && typeof window !== 'undefined') ogUrl.setAttribute('content', window.location.origin + pathname)
+  }, [pathname])
 
   const [docReady, setDocReady] = useState(
     typeof document !== 'undefined' && document.readyState === 'complete',
   )
-  // Safety valve: if TLEs take too long, don't block the app forever
   const [tleTimedOut, setTleTimedOut] = useState(false)
-  // Minimum display time — always show loading screen for at least MIN_LOADING_MS
   const [minTimeElapsed, setMinTimeElapsed] = useState(false)
-  // After TLE load, delay before allowing ready so overlay can draw sats
-  const [tleSettledElapsed, setTleSettledElapsed] = useState(false)
+  const [tleSettledElapsed, setTleSettledElapsed] = useState(!waitForTle)
 
   useEffect(() => {
     if (document.readyState === 'complete') {
@@ -69,30 +73,52 @@ export function AppLayout() {
   }, [])
 
   useEffect(() => {
-    const minTimer = setTimeout(() => setMinTimeElapsed(true), MIN_LOADING_MS)
-    const maxTimer = setTimeout(() => setTleTimedOut(true), TLE_TIMEOUT_MS)
+    setMinTimeElapsed(false)
+    const minTimer = setTimeout(() => setMinTimeElapsed(true), minLoadingMs(pathname))
+    return () => clearTimeout(minTimer)
+  }, [pathname])
+
+  // TLE gate only on home — dynamic import keeps satellite.js off other routes.
+  useEffect(() => {
+    if (!waitForTle) {
+      setTleSettledElapsed(true)
+      setTleTimedOut(false)
+      return
+    }
+
+    let cancelled = false
+    setTleSettledElapsed(false)
+    setTleTimedOut(false)
+
+    const maxTimer = setTimeout(() => {
+      if (!cancelled) setTleTimedOut(true)
+    }, TLE_TIMEOUT_MS)
+
+    void import('./hooks/useTLEData')
+      .then((m) => m.preloadTLEData())
+      .catch(() => {
+        /* timeout / overlay fallback still apply */
+      })
+      .then(
+        () =>
+          new Promise<void>((resolve) => {
+            window.setTimeout(resolve, POST_TLE_DELAY_MS)
+          }),
+      )
+      .then(() => {
+        if (!cancelled) setTleSettledElapsed(true)
+      })
+
     return () => {
-      clearTimeout(minTimer)
+      cancelled = true
       clearTimeout(maxTimer)
     }
-  }, [])
+  }, [waitForTle, pathname])
 
-  // TLE loading state — the loading screen stays until TLEs are fetched (or failed/timed out)
-  const { loading: tleLoading } = useTLEData()
-
-  // When TLE loading finishes, wait POST_TLE_DELAY_MS so overlay can draw sats before we hide loading
-  useEffect(() => {
-    if (tleLoading) return
-    const timer = setTimeout(() => setTleSettledElapsed(true), POST_TLE_DELAY_MS)
-    return () => clearTimeout(timer)
-  }, [tleLoading])
-
-  // App is ready when: doc loaded + (TLEs done OR timed out) + min time + (post-TLE delay elapsed OR timed out)
   const appReady =
     docReady &&
-    (!tleLoading || tleTimedOut) &&
     minTimeElapsed &&
-    (tleSettledElapsed || tleTimedOut)
+    (waitForTle ? tleSettledElapsed || tleTimedOut : true)
 
   return (
     <NavbarInvertProvider>
@@ -100,7 +126,7 @@ export function AppLayout() {
         Skip to main content
       </a>
       <LoadingScreen ready={appReady} />
-      <Navbar />
+      <Navbar deferLogoRive={!appReady} />
       <div id="main-content">
         <Outlet />
       </div>

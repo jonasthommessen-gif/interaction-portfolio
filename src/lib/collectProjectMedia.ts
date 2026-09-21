@@ -25,12 +25,13 @@ function collectFromBlock(
 }
 
 /**
- * Collect image/video URLs from a project (cover + all section media) for preloadMedia.
- * When bufferVideos is true, video targets wait for canplay (project detail).
+ * Collect image/video URLs from a project for preloadMedia.
+ * @param options.maxSections — when set, only cover + first N sections (faster detail entry).
+ * @param options.bufferVideos — wait for canplay on videos (project detail).
  */
 export function collectProjectMedia(
   project: Project,
-  options?: { bufferVideos?: boolean },
+  options?: { bufferVideos?: boolean; maxSections?: number },
 ): PreloadTarget[] {
   const bufferVideos = options?.bufferVideos ?? true
   const targets: PreloadTarget[] = []
@@ -49,7 +50,11 @@ export function collectProjectMedia(
     }
   }
 
-  for (const section of project.sections ?? []) {
+  const sections = project.sections ?? []
+  const limited =
+    options?.maxSections != null ? sections.slice(0, Math.max(0, options.maxSections)) : sections
+
+  for (const section of limited) {
     const content = section.content
     if (!content) continue
     collectFromBlock(targets, content, bufferVideos)

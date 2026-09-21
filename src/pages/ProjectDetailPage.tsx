@@ -39,8 +39,8 @@ export function ProjectDetailPage() {
           setProject(undefined)
           return
         }
-        await preloadMedia(collectProjectMedia(data, { bufferVideos: true }), {
-          timeoutMs: 20000,
+        await preloadMedia(collectProjectMedia(data, { bufferVideos: true, maxSections: 1 }), {
+          timeoutMs: 12000,
           concurrency: 4,
         })
         if (cancelled) return

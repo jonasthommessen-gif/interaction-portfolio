@@ -11,6 +11,32 @@ const RIVE_SRC = `${import.meta.env.BASE_URL}rive/White.logo.mascot.riv`
 const STATE_MACHINE = 'Logo_State Machine'
 const RARE_IDLE_INDEX_INPUT = 'RareidleIndex'
 
+type RiveLogoButtonProps = {
+  invert?: boolean
+  contracted?: boolean
+  /** When true, reserve space but do not mount Rive (avoids dual Rive during splash). */
+  deferred?: boolean
+}
+
+function LogoShell({
+  invert,
+  contracted,
+  children,
+}: {
+  invert: boolean
+  contracted: boolean
+  children?: React.ReactNode
+}) {
+  return (
+    <span
+      className={`${styles.logo} ${contracted ? styles.logoContracted : styles.logoInPill} ${invert ? styles.logoInverted : ''}`}
+      aria-hidden="true"
+    >
+      <span className={styles.logoInner}>{children}</span>
+    </span>
+  )
+}
+
 /**
  * Rive-powered logo.
  *
@@ -20,7 +46,21 @@ const RARE_IDLE_INDEX_INPUT = 'RareidleIndex'
 export function RiveLogoButton({
   invert = false,
   contracted = false,
-}: { invert?: boolean; contracted?: boolean }) {
+  deferred = false,
+}: RiveLogoButtonProps) {
+  if (deferred) {
+    return <LogoShell invert={invert} contracted={contracted} />
+  }
+  return <RiveLogoButtonActive invert={invert} contracted={contracted} />
+}
+
+function RiveLogoButtonActive({
+  invert,
+  contracted,
+}: {
+  invert: boolean
+  contracted: boolean
+}) {
   const { rive, RiveComponent } = useRive({
     src: RIVE_SRC,
     stateMachines: STATE_MACHINE,
@@ -94,32 +134,22 @@ export function RiveLogoButton({
   const fireRareIdle = useCallback(() => {
     if (!rareIdleIndexInput || !rareIdleTriggerInput) return
 
-    // Pick random rare idle: 1, 2 or 3
     const randomIndex = Math.floor(Math.random() * 3) + 1
 
     if (import.meta.env.DEV) {
       console.debug('[RiveLogoButton] firing rare idle', { randomIndex })
     }
 
-    // This is an imperative API from Rive. ESLint's react-hooks immutability
-    // rule flags *any* mutation of values returned from hooks, but in this case
-    // it's the intended mechanism for controlling the state machine.
     // eslint-disable-next-line react-hooks/immutability
     rareIdleIndexInput.value = randomIndex
     rareIdleTriggerInput.fire()
   }, [rareIdleIndexInput, rareIdleTriggerInput])
 
-  // Once per idle period: fire after 6s inactivity
   useIdleTimer({ timeoutMs: 6_000, onIdle: fireRareIdle, enabled: isReady })
 
   return (
-    <span
-      className={`${styles.logo} ${contracted ? styles.logoContracted : styles.logoInPill} ${invert ? styles.logoInverted : ''}`}
-      aria-hidden="true"
-    >
-      <span className={styles.logoInner}>
-        <RiveComponent className={styles.canvas} />
-      </span>
-    </span>
+    <LogoShell invert={invert} contracted={contracted}>
+      <RiveComponent className={styles.canvas} />
+    </LogoShell>
   )
 }

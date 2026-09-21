@@ -258,12 +258,12 @@ export function SatelliteOverlay({
     issGlyphRef.current = issImg
   }, [])
 
-  // ── Canvas resize (2x resolution for smoother trail rendering) ─────────────
+  // ── Canvas resize (cap DPR for mobile perf) ───────────────────────────────
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
     const resize = () => {
-      const dpr = window.devicePixelRatio || 1
+      const dpr = Math.min(1.5, window.devicePixelRatio || 1)
       const W = window.innerWidth
       const H = window.innerHeight
       canvas.width = Math.floor(W * dpr)
@@ -284,17 +284,18 @@ export function SatelliteOverlay({
     const canvas = canvasRef.current
     if (!canvas) return
 
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+
     const frameInterval = 1000 / TARGET_FPS
     let lastRender = 0
+    let looping = false
 
-    const draw = (now: number) => {
-      rafRef.current = requestAnimationFrame(draw)
-      if (now - lastRender < frameInterval) return
-      lastRender = now
+    const reduceMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-      const ctx = canvas.getContext('2d')
-      if (!ctx) return
-
+    const paintFrame = () => {
       const W = canvas.width
       const H = canvas.height
       ctx.clearRect(0, 0, W, H)
@@ -319,13 +320,16 @@ export function SatelliteOverlay({
       // Draw grid and trails in expanded space; transform zooms to visible bbox
       drawGrid(ctx, bboxExpanded, W, H)
 
-      if (hideTracksRef.current) {
+      if (hideTracksRef.current || reduceMotion) {
         ctx.restore()
         return
       }
 
       const registry = registryRef.current
-      if (registry.size === 0) return
+      if (registry.size === 0) {
+        ctx.restore()
+        return
+      }
 
       const hoveredName = hoveredSatNameRef.current
       const baseGlyphImg = baseGlyphRef.current
@@ -440,8 +444,44 @@ export function SatelliteOverlay({
       ctx.restore()
     }
 
-    rafRef.current = requestAnimationFrame(draw)
-    return () => cancelAnimationFrame(rafRef.current)
+    const draw = (now: number) => {
+      if (!looping) return
+      rafRef.current = requestAnimationFrame(draw)
+      if (document.hidden) return
+      if (now - lastRender < frameInterval) return
+      lastRender = now
+      paintFrame()
+    }
+
+    const startLoop = () => {
+      if (looping) return
+      looping = true
+      lastRender = 0
+      rafRef.current = requestAnimationFrame(draw)
+    }
+
+    const stopLoop = () => {
+      looping = false
+      if (rafRef.current) cancelAnimationFrame(rafRef.current)
+      rafRef.current = 0
+    }
+
+    const onVisibility = () => {
+      if (document.hidden) stopLoop()
+      else startLoop()
+    }
+
+    document.addEventListener('visibilitychange', onVisibility)
+    if (reduceMotion) {
+      paintFrame()
+    } else if (!document.hidden) {
+      startLoop()
+    }
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      stopLoop()
+    }
   }, [])
 
   // ── Featured satellite + object count + ISS next pass ─────────────────────

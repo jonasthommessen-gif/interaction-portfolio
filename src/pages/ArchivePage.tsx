@@ -145,10 +145,12 @@ export function ArchivePage() {
         const data = await fetchArchiveProjects()
         if (cancelled) return
         // Prefetch before committing projects — setProjects rebuilds gallery layouts.
-        const covers = buildArchiveGalleryEntries(data).map((entry) => ({
-          src: entry.cover,
-          type: entry.coverType,
-        }))
+        const covers = buildArchiveGalleryEntries(data)
+          .slice(0, 8)
+          .map((entry) => ({
+            src: entry.cover,
+            type: entry.coverType,
+          }))
         await preloadMedia(covers)
         if (cancelled) return
         setProjects(data)

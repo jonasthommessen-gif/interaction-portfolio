@@ -160,6 +160,31 @@ async function fetchAll(): Promise<ParsedSatWithMeta[]> {
 
 /**
  * Fetches and caches TLE data from CelesTrak; uses static fallback when all fetches fail.
+ * Safe to call from AppLayout via dynamic import so satellite.js stays off non-home routes.
+ */
+export async function preloadTLEData(refreshHours = DEFAULT_REFRESH_HOURS): Promise<void> {
+  const refreshMs = refreshHours * 3600 * 1000
+  const now = Date.now()
+  if (_cache !== null && now - _cache.fetchedAt < refreshMs) return
+
+  if (!_inflight) {
+    _inflight = fetchAll()
+      .then((result) => {
+        _cache = { sats: result, fetchedAt: Date.now() }
+        _inflight = null
+        return result
+      })
+      .catch((err) => {
+        _inflight = null
+        throw err
+      })
+  }
+
+  await _inflight
+}
+
+/**
+ * Fetches and caches TLE data from CelesTrak; uses static fallback when all fetches fail.
  * @param options - Optional refresh interval; tleUrl is reserved for API compat
  * @returns { sats, loading, error } — sats are parsed with category; error is set only when load fails and no cache/fallback
  */

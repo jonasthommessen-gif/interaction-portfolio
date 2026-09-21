@@ -15,7 +15,17 @@ export default defineConfig({
       ],
       output: {
         manualChunks: (id) => {
-          if (id.includes('node_modules/three') || id.includes('node_modules/three/')) return 'three'
+          // Isolate React first so library splits do not steal shared runtime into framer/rive chunks.
+          if (
+            id.includes('node_modules/react/') ||
+            id.includes('node_modules/react-dom/') ||
+            id.includes('node_modules/scheduler/')
+          ) {
+            return 'react-vendor'
+          }
+          if (id.includes('node_modules/three') || id.includes('node_modules/postprocessing')) {
+            return 'three'
+          }
           if (id.includes('node_modules/@rive-app/')) return 'rive'
           if (id.includes('node_modules/satellite.js')) return 'satellite'
           if (id.includes('node_modules/framer-motion')) return 'framer-motion'

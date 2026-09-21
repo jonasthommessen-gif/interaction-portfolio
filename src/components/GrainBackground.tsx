@@ -262,7 +262,13 @@ export function GrainBackground() {
     const container = containerRef.current
     if (!container) return
 
-    let tierIdx = 1
+    const isMobile = () => window.innerWidth <= 820
+    // Prefer LOW tier on small / coarse-pointer devices for smoother first frames.
+    const preferLow =
+      isMobile() ||
+      (typeof window.matchMedia === 'function' &&
+        window.matchMedia('(pointer: coarse)').matches)
+    let tierIdx = preferLow ? 2 : 1
     let tier = TIERS[tierIdx]
 
     const getSize = () => ({
@@ -285,7 +291,6 @@ export function GrainBackground() {
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
     const scene  = new THREE.Scene()
 
-    const isMobile = () => window.innerWidth <= 820
     const uniforms = {
       u_time:       { value: 0.0 },
       u_resolution: { value: new THREE.Vector2(w, h) },
@@ -298,7 +303,8 @@ export function GrainBackground() {
       vertexShader, fragmentShader, uniforms,
       depthWrite: false, depthTest: false,
     })
-    scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material))
+    const planeGeo = new THREE.PlaneGeometry(2, 2)
+    scene.add(new THREE.Mesh(planeGeo, material))
 
     const composer = new EffectComposer(renderer)
     composer.addPass(new RenderPass(scene, camera))
@@ -355,23 +361,69 @@ export function GrainBackground() {
     const clock = new THREE.Clock()
     const frameInterval = 1000 / TARGET_FPS
     let lastRender = 0
+    let looping = false
+
+    const reduceMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    const renderOnce = () => {
+      uniforms.u_time.value = TIME_OFFSET + clock.getElapsedTime()
+      composer.render()
+    }
 
     const animate = (now: number) => {
+      if (!looping) return
       rafRef.current = requestAnimationFrame(animate)
+      if (document.hidden) return
       if (now - lastRender < frameInterval) return
       lastRender = now
       frameTimes.push(now)
       checkFps(now)
-      uniforms.u_time.value = TIME_OFFSET + clock.getElapsedTime()
-      composer.render()
+      renderOnce()
     }
-    rafRef.current = requestAnimationFrame(animate)
+
+    const startLoop = () => {
+      if (reduceMotion || looping) return
+      looping = true
+      lastRender = 0
+      rafRef.current = requestAnimationFrame(animate)
+    }
+
+    const stopLoop = () => {
+      looping = false
+      if (rafRef.current) cancelAnimationFrame(rafRef.current)
+      rafRef.current = 0
+    }
+
+    // Static first frame for reduced motion; otherwise run when visible.
+    renderOnce()
+    if (!reduceMotion && !document.hidden) startLoop()
+
+    const onVisibility = () => {
+      if (document.hidden || reduceMotion) stopLoop()
+      else startLoop()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.some((e) => e.isIntersecting)
+        if (!visible || document.hidden || reduceMotion) stopLoop()
+        else startLoop()
+      },
+      { threshold: 0.01 },
+    )
+    io.observe(container)
 
     return () => {
-      cancelAnimationFrame(rafRef.current)
+      stopLoop()
+      io.disconnect()
+      document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('resize', applySize)
       composer.dispose()
       material.dispose()
+      planeGeo.dispose()
       renderer.dispose()
       if (container.contains(renderer.domElement)) container.removeChild(renderer.domElement)
     }

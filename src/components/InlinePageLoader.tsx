@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   StateMachineInput,
   StateMachineInputType,
@@ -14,10 +14,35 @@ type Props = {
   label: string
 }
 
+function usePrefersReducedMotion() {
+  const [reduced, setReduced] = useState(() =>
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  )
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const onChange = () => setReduced(mq.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+  return reduced
+}
+
 /**
  * Centered in-page loader: label above the same Rive idle-2 mascot used on first load.
  */
 export function InlinePageLoader({ label }: Props) {
+  const reduceMotion = usePrefersReducedMotion()
+
+  return (
+    <div className={styles.root} role="status" aria-live="polite" aria-busy="true">
+      <p className={styles.label}>{label}</p>
+      {!reduceMotion ? <InlinePageLoaderRive /> : null}
+    </div>
+  )
+}
+
+function InlinePageLoaderRive() {
   const numberInputRef = useRef<StateMachineInput | null>(null)
   const triggerInputRef = useRef<StateMachineInput | null>(null)
 
@@ -74,11 +99,8 @@ export function InlinePageLoader({ label }: Props) {
   }, [normalize, rive])
 
   return (
-    <div className={styles.root} role="status" aria-live="polite" aria-busy="true">
-      <p className={styles.label}>{label}</p>
-      <div className={styles.logoWrap}>
-        <RiveComponent className={styles.riveCanvas} />
-      </div>
+    <div className={styles.logoWrap}>
+      <RiveComponent className={styles.riveCanvas} />
     </div>
   )
 }

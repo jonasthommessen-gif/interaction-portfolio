@@ -176,7 +176,7 @@ export function ProjectsPage() {
         if (cancelled) return
         // Prefetch before committing projects — setProjects kicks off pill/color work.
         await preloadMedia(
-          data.map((p) =>
+          data.slice(0, 6).map((p) =>
             p.cover.type === 'video'
               ? { src: p.cover.src, type: 'video' as const, poster: p.cover.poster }
               : { src: p.cover.src, type: 'image' as const },

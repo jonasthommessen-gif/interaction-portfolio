@@ -51,9 +51,15 @@ export function ArchiveCard({
   const mountedRef = useRef(true)
 
   // Idle float animation — gentle bob and tilt (±3px y, ±0.5deg)
-  // Skipped when disableFloat (e.g. mobile grid) so photos stay still
+  // Skipped when disableFloat (e.g. mobile grid) or prefers-reduced-motion
   useEffect(() => {
     if (disableFloat) return
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return
+    }
     mountedRef.current = true
 
     let cardNum = 0
