@@ -516,7 +516,6 @@ export function ArchivePage() {
                     anyFocused={isFeedOpen}
                     onHover={() => {}}
                     onClick={() => openFeedFromCard(entry.projectId)}
-                    layoutId={`archive-card-${entry.instanceId}`}
                     disableFloat
                   />
                 </div>
