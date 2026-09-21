@@ -422,6 +422,94 @@ export async function updateSiteSettings(patch: {
   return { error: null }
 }
 
+function guessMediaContentType(file: File): string {
+  if (file.type) return file.type
+  const ext = file.name.split('.').pop()?.toLowerCase()
+  switch (ext) {
+    case 'jpg':
+    case 'jpeg':
+      return 'image/jpeg'
+    case 'png':
+      return 'image/png'
+    case 'webp':
+      return 'image/webp'
+    case 'gif':
+      return 'image/gif'
+    case 'mp4':
+      return 'video/mp4'
+    case 'mov':
+      return 'video/quicktime'
+    case 'webm':
+      return 'video/webm'
+    default:
+      return 'application/octet-stream'
+  }
+}
+
+/**
+ * Upload bytes to portfolio-media. Prefer raw Uint8Array (not FormData Blob/File) because
+ * Supabase Storage has been returning "No content provided" for multipart Blob bodies.
+ * Falls back to a direct Storage REST PUT if the SDK still rejects the body.
+ */
+async function uploadPortfolioObject(
+  path: string,
+  bytes: ArrayBuffer,
+  contentType: string,
+): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'Database not configured' }
+  if (bytes.byteLength === 0) return { error: 'Empty file' }
+
+  const body = new Uint8Array(bytes)
+  const { error } = await supabase.storage.from('portfolio-media').upload(path, body, {
+    contentType,
+    cacheControl: '31536000',
+    upsert: false,
+  })
+  if (!error) return { error: null }
+
+  // Direct REST fallback — bypasses storage-js FormData / body serialization quirks
+  if (/no content provided/i.test(error.message)) {
+    try {
+      const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
+      const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+      if (url && anonKey) {
+        const { data: sessionData } = await supabase.auth.getSession()
+        const token = sessionData.session?.access_token ?? anonKey
+        const endpoint = `${url.replace(/\/$/, '')}/storage/v1/object/portfolio-media/${path
+          .split('/')
+          .map(encodeURIComponent)
+          .join('/')}`
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            apikey: anonKey,
+            'Content-Type': contentType,
+            'x-upsert': 'false',
+            'cache-control': 'max-age=31536000',
+          },
+          body,
+        })
+        if (res.ok) return { error: null }
+        let detail = res.statusText
+        try {
+          const json = (await res.json()) as { message?: string; error?: string }
+          detail = json.message || json.error || detail
+        } catch {
+          /* ignore */
+        }
+        console.warn('CMS upload REST fallback failed:', { path, status: res.status, detail })
+        return { error: detail || error.message }
+      }
+    } catch (restErr) {
+      console.warn('CMS upload REST fallback error:', restErr)
+    }
+  }
+
+  console.warn('CMS upload object:', { path, contentType, bytes: bytes.byteLength, error })
+  return { error: error.message }
+}
+
 /** Admin: upload a file to portfolio-media and return its public URL.
  * Images are optimized to WebP variants (640/1280/1920); videos upload as-is.
  * Optimized variants are best-effort — original file upload is the reliable path.
@@ -431,22 +519,28 @@ export async function uploadPortfolioMedia(
   folder = 'archive',
 ): Promise<{ url?: string; srcSet?: string; width?: number; height?: number; error: string | null }> {
   if (!supabase) return { error: 'Database not configured' }
+  if (file.size <= 0) return { error: 'Empty file' }
 
   const id = crypto.randomUUID()
   const ext = (file.name.split('.').pop() || 'bin').toLowerCase()
   const originalPath = `${folder}/${id}.${ext}`
+  const originalType = guessMediaContentType(file)
 
-  // Always upload the original File first (input Files are known-good with Storage).
-  const { error: originalError } = await supabase.storage
-    .from('portfolio-media')
-    .upload(originalPath, file, {
-      cacheControl: '31536000',
-      upsert: false,
-    })
-  if (originalError) {
-    console.warn('CMS upload media:', originalError)
-    return { error: originalError.message }
+  let originalBytes: ArrayBuffer
+  try {
+    originalBytes = await file.arrayBuffer()
+  } catch (err) {
+    console.warn('CMS read file failed:', err)
+    return { error: 'Could not read file' }
   }
+
+  const { error: originalError } = await uploadPortfolioObject(
+    originalPath,
+    originalBytes,
+    originalType,
+  )
+  if (originalError) return { error: originalError }
+
   const { data: originalData } = supabase.storage
     .from('portfolio-media')
     .getPublicUrl(originalPath)
@@ -478,13 +572,8 @@ export async function uploadPortfolioMedia(
     for (const [wStr, blob] of entries) {
       const w = Number(wStr)
       const path = `${folder}/${id}-${w}.webp`
-      // Named File — bare Blobs/ArrayBuffers have been rejected as "No content provided"
-      const named = new File([blob], `${id}-${w}.webp`, { type: 'image/webp' })
-      const { error } = await supabase.storage.from('portfolio-media').upload(path, named, {
-        cacheControl: '31536000',
-        upsert: false,
-        contentType: 'image/webp',
-      })
+      const bytes = await blob.arrayBuffer()
+      const { error } = await uploadPortfolioObject(path, bytes, 'image/webp')
       if (error) {
         console.warn('CMS upload media variant (non-fatal):', error)
         continue
