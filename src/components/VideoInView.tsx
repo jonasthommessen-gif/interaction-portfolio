@@ -50,14 +50,14 @@ export function VideoInView({ src, className, poster, width, height, style, aria
             }
           } else {
             video.pause()
-            // Far offscreen: free decoder/network; poster still shows.
-            if (entry.intersectionRatio === 0 && Math.abs(entry.boundingClientRect.top) > 800) {
+            // Fully offscreen (horizontal or vertical): free decoder/network.
+            if (entry.intersectionRatio === 0) {
               detachSrc()
             }
           }
         }
       },
-      { threshold: [0, 0.25], rootMargin: '300px' },
+      { threshold: [0, 0.25], rootMargin: '200px' },
     )
     io.observe(video)
 

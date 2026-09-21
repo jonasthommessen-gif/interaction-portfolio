@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, useMotionValue } from 'framer-motion'
 import { fetchArchiveProjects } from '../lib/cms'
 import { preloadMedia } from '../lib/preloadMedia'
@@ -201,6 +201,7 @@ export function ArchivePage() {
   const offsetMV = useMotionValue(0)
   const targetOffsetRef = useRef(0)
   const smoothRafRef = useRef<number | null>(null)
+  const kickSmoothRef = useRef<() => void>(() => {})
   const recentDeltas = useRef<number[]>([])
   const rafRef = useRef<number | null>(null)
   const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -225,9 +226,11 @@ export function ArchivePage() {
     const tick = () => {
       if (!isIdleScrolling.current) return
       targetOffsetRef.current += IDLE_SCROLL_SPEED
+      kickSmoothRef.current()
       idleRafRef.current = requestAnimationFrame(tick)
     }
     idleRafRef.current = requestAnimationFrame(tick)
+    kickSmoothRef.current()
   }, [])
 
   const resetIdleTimer = useCallback(() => {
@@ -266,6 +269,7 @@ export function ArchivePage() {
       return
     }
     targetOffsetRef.current += momentumVelocity.current
+    kickSmoothRef.current()
     rafRef.current = requestAnimationFrame(runMomentum)
   }, [])
 
@@ -283,6 +287,7 @@ export function ArchivePage() {
       const delta =
         Math.sign(rawDelta) * Math.min(Math.abs(rawDelta), MAX_WHEEL_DELTA)
       targetOffsetRef.current += delta
+      kickSmoothRef.current()
 
       recentDeltas.current.push(delta)
       if (recentDeltas.current.length > 5) recentDeltas.current.shift()
@@ -349,20 +354,38 @@ export function ArchivePage() {
     }
   }, [])
 
-  // Smooth scroll: lerp display offset toward target every frame (unbounded; no wrap so crossing 0/LOOP_WIDTH doesn't jump)
+  // Smooth scroll: lerp only while target differs (or idle/momentum active)
   useEffect(() => {
     const tick = () => {
       const current = offsetMV.get()
       const target = targetOffsetRef.current
       const d = target - current
-      const next =
-        Math.abs(d) <= SNAP_THRESHOLD ? target : current + d * SMOOTH_LERP
-      offsetMV.set(next)
+      if (Math.abs(d) <= SNAP_THRESHOLD) {
+        if (current !== target) offsetMV.set(target)
+      } else {
+        offsetMV.set(current + d * SMOOTH_LERP)
+      }
+
+      const stillMoving =
+        Math.abs(targetOffsetRef.current - offsetMV.get()) > SNAP_THRESHOLD ||
+        isIdleScrolling.current ||
+        Math.abs(momentumVelocity.current) > 0.09
+
+      if (stillMoving) {
+        smoothRafRef.current = requestAnimationFrame(tick)
+      } else {
+        smoothRafRef.current = null
+      }
+    }
+
+    kickSmoothRef.current = () => {
+      if (smoothRafRef.current != null) return
       smoothRafRef.current = requestAnimationFrame(tick)
     }
-    smoothRafRef.current = requestAnimationFrame(tick)
+
     return () => {
       if (smoothRafRef.current) cancelAnimationFrame(smoothRafRef.current)
+      smoothRafRef.current = null
     }
   }, [offsetMV])
 
@@ -388,6 +411,7 @@ export function ArchivePage() {
       touchVelocityRef.current = dx
       lastTouchX.current = e.touches[0].clientX
       targetOffsetRef.current += dx
+      kickSmoothRef.current()
     },
     [isFeedOpen],
   )
@@ -395,6 +419,7 @@ export function ArchivePage() {
   const handleTouchEnd = useCallback(() => {
     if (isFeedOpen) return
     momentumVelocity.current = touchVelocityRef.current * 3
+    kickSmoothRef.current()
     rafRef.current = requestAnimationFrame(runMomentum)
   }, [isFeedOpen, runMomentum])
 
@@ -574,6 +599,8 @@ function ScrollCanvas({
   viewportWidth: number
 }) {
   const slotRefs = useRef<Map<string, HTMLDivElement>>(new Map())
+  const visibleRef = useRef<Set<string>>(new Set())
+  const [visibleIds, setVisibleIds] = useState<Set<string>>(() => new Set())
   const halfVW = viewportWidth / 2
   const projectById = useMemo(
     () => new Map(projects.map((p) => [p.id, p])),
@@ -582,8 +609,11 @@ function ScrollCanvas({
 
   const PARALLAX_SPEED: Record<DepthLayer, number> = { 1: 1.0, 2: 0.82, 3: 0.65 }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const updatePositions = (offset: number) => {
+      const nextVisible = new Set<string>()
+      let membershipChanged = false
+
       sortedIndices.forEach((entryIndex) => {
         const entry = entries[entryIndex]
         const layout = cardLayouts[entryIndex]
@@ -600,18 +630,51 @@ function ScrollCanvas({
         const visible = relX >= -(halfVW + halfCard + 50) && relX <= halfVW + halfCard + 50
 
         if (visible) {
-          el.style.display = 'block'
-          el.style.left = `calc(50% + ${relX}px)`
+          nextVisible.add(entry.instanceId)
+          el.style.visibility = 'visible'
+          el.style.pointerEvents = 'auto'
+          el.style.transform = `translate3d(calc(${relX}px - 50%), -50%, 0) scale(${layout.scale})`
         } else {
-          el.style.display = 'none'
+          el.style.visibility = 'hidden'
+          el.style.pointerEvents = 'none'
+          // Keep last transform so remounts don't jump when becoming visible again
+        }
+
+        if (visible !== visibleRef.current.has(entry.instanceId)) {
+          membershipChanged = true
         }
       })
+
+      if (membershipChanged || nextVisible.size !== visibleRef.current.size) {
+        visibleRef.current = nextVisible
+        setVisibleIds(new Set(nextVisible))
+      }
     }
 
     updatePositions(offsetMV.get())
     const unsub = offsetMV.on('change', updatePositions)
     return unsub
   }, [offsetMV, sortedIndices, halfVW, entries, cardLayouts, loopWidth])
+
+  // Re-apply positions after React remounts visible cards (avoids style reset flash)
+  useLayoutEffect(() => {
+    const offset = offsetMV.get()
+    sortedIndices.forEach((entryIndex) => {
+      const entry = entries[entryIndex]
+      if (!visibleIds.has(entry.instanceId)) return
+      const layout = cardLayouts[entryIndex]
+      const el = slotRefs.current.get(entry.instanceId)
+      if (!el) return
+      const parallaxOffset = offset * PARALLAX_SPEED[layout.depth]
+      const cardAbsX = layout.xFraction * loopWidth
+      const relXUnwrapped = cardAbsX - parallaxOffset
+      let relX = ((relXUnwrapped % loopWidth) + loopWidth) % loopWidth
+      if (relX > loopWidth / 2) relX -= loopWidth
+      el.style.visibility = 'visible'
+      el.style.pointerEvents = 'auto'
+      el.style.transform = `translate3d(calc(${relX}px - 50%), -50%, 0) scale(${layout.scale})`
+    })
+  }, [visibleIds, offsetMV, sortedIndices, entries, cardLayouts, loopWidth])
 
   return (
     <div className={styles.canvas}>
@@ -621,6 +684,7 @@ function ScrollCanvas({
         if (!project) return null
         const layout = cardLayouts[entryIndex]
         const zIndex = layout.depth === 1 ? 30 : layout.depth === 2 ? 20 : 10
+        const mounted = visibleIds.has(entry.instanceId)
 
         return (
           <div
@@ -636,21 +700,21 @@ function ScrollCanvas({
               width: layout.width,
               height: layout.height,
               zIndex,
-              transform: `translate(-50%, -50%) scale(${layout.scale})`,
             }}
           >
-            <ArchiveCard
-              project={project}
-              displayTitle={entry.displayTitle}
-              coverSrc={entry.cover}
-              coverType={entry.coverType}
-              depth={layout.depth}
-              isFocused={false}
-              anyFocused={isFeedOpen}
-              onHover={onHover}
-              onClick={() => onCardClick(entry.projectId)}
-              layoutId={`archive-card-${entry.instanceId}`}
-            />
+            {mounted ? (
+              <ArchiveCard
+                project={project}
+                displayTitle={entry.displayTitle}
+                coverSrc={entry.cover}
+                coverType={entry.coverType}
+                depth={layout.depth}
+                isFocused={false}
+                anyFocused={isFeedOpen}
+                onHover={onHover}
+                onClick={() => onCardClick(entry.projectId)}
+              />
+            ) : null}
           </div>
         )
       })}

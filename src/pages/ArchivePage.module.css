@@ -81,6 +81,8 @@
   position: absolute;
   /* Cards are positioned by their x/y from the track center */
   transform-origin: center center;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* ─── View mode toggle ───────────────────────────────────────────────────────── */

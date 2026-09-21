@@ -57,13 +57,22 @@ export function SectionMediaUpload({
     setUploadError(null)
     setUploading(true)
     const type = file.type.startsWith('video/') ? ('video' as const) : ('image' as const)
-    const { url, error } = await uploadPortfolioMedia(file, uploadFolder)
+    const { url, srcSet, error } = await uploadPortfolioMedia(file, uploadFolder)
     setUploading(false)
     if (error) {
       setUploadError(error)
       return
     }
-    if (url) onChange({ type, src: url, alt: '', poster: type === 'video' ? undefined : undefined, objectPosition: undefined })
+    if (url) {
+      onChange({
+        type,
+        src: url,
+        srcSet: type === 'image' ? srcSet : undefined,
+        alt: '',
+        poster: undefined,
+        objectPosition: undefined,
+      })
+    }
   }
 
   const handleClear = () => onChange(undefined)

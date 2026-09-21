@@ -6,11 +6,35 @@
   cursor: pointer;
   border-radius: 6px;
   overflow: hidden;
-
-  /* No blur, no 3D transforms — depth is handled by parent z-index + scale */
-  will-change: transform;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.cardFloat {
+  animation-name: archiveCardFloat;
+  animation-duration: var(--float-duration, 7s);
+  animation-delay: var(--float-delay, 0s);
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+@keyframes archiveCardFloat {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-3px) rotate(0.5deg);
+  }
+  75% {
+    transform: translateY(3px) rotate(-0.5deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cardFloat {
+    animation: none;
+  }
 }
 
 .card:focus-visible {

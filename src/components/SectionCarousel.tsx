@@ -1,8 +1,11 @@
 import { useState } from 'react'
+import { DEFAULT_MEDIA_SIZES, resolveSrcSet } from '../lib/mediaSrcSet'
 import styles from './SectionCarousel.module.css'
 
 type CarouselItem = {
   src: string
+  srcSet?: string
+  sizes?: string
   alt?: string
   caption?: string
 }
@@ -37,6 +40,8 @@ export function SectionCarousel({ items, loading = 'lazy', variant = 'full' }: P
             <div key={i} className={styles.slide}>
               <img
                 src={item.src}
+                srcSet={resolveSrcSet(item.src, item.srcSet)}
+                sizes={item.sizes ?? DEFAULT_MEDIA_SIZES}
                 alt={item.alt ?? ''}
                 className={styles.img}
                 loading={loading}

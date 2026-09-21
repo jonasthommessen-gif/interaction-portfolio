@@ -1,5 +1,7 @@
 export type AboutPortrait = {
   src: string
+  srcSet?: string
+  sizes?: string
   alt?: string
   order: number
 }
@@ -46,7 +48,13 @@ export function normalizeAboutPortraits(
   if (Array.isArray(raw) && raw.length > 0) {
     return raw
       .filter(isPortrait)
-      .map((p) => ({ src: p.src.trim(), alt: p.alt?.trim() || undefined, order: p.order }))
+      .map((p) => ({
+        src: p.src.trim(),
+        srcSet: p.srcSet?.trim() || undefined,
+        sizes: p.sizes?.trim() || undefined,
+        alt: p.alt?.trim() || undefined,
+        order: p.order,
+      }))
       .filter((p) => p.src)
       .sort((a, b) => a.order - b.order)
   }

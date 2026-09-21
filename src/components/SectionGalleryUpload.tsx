@@ -3,7 +3,7 @@ import { uploadPortfolioMedia } from '../lib/cms'
 import type { SectionContent } from '../types/cms'
 import styles from './SectionGalleryUpload.module.css'
 
-type GalleryItem = { src: string; alt?: string; caption?: string }
+type GalleryItem = { src: string; srcSet?: string; sizes?: string; alt?: string; caption?: string }
 
 type Props = {
   value: SectionContent['gallery']
@@ -23,13 +23,13 @@ export function SectionGalleryUpload({ value, onChange, uploadFolder }: Props) {
     if (!file || !file.type.startsWith('image/')) return
     setUploadError(null)
     setUploading(true)
-    const { url, error } = await uploadPortfolioMedia(file, uploadFolder)
+    const { url, srcSet, error } = await uploadPortfolioMedia(file, uploadFolder)
     setUploading(false)
     if (error) {
       setUploadError(error)
       return
     }
-    if (url) onChange([...items, { src: url, alt: '', caption: '' }])
+    if (url) onChange([...items, { src: url, srcSet, alt: '', caption: '' }])
   }
 
   const updateItem = (index: number, patch: Partial<GalleryItem>) => {

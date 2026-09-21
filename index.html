@@ -8,12 +8,20 @@
     <!-- Preload Rive asset for faster loading screen (LCP) -->
     <link rel="preload" href="/rive/White.logo.mascot.riv" as="fetch" />
 
-    <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Critical self-hosted fonts -->
     <link
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600&family=IBM+Plex+Serif:wght@400;500;600&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      href="/fonts/ibm-plex-sans-latin-400-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/ibm-plex-serif-latin-600-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
     />
 
     <title>Jonas Thommessen</title>

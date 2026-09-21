@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { fetchVisibleProjects } from '../lib/cms'
+import { DEFAULT_CARD_SIZES, resolveSrcSet } from '../lib/mediaSrcSet'
 import { preloadMedia } from '../lib/preloadMedia'
 import type { Project } from '../types/cms'
 import { VideoInView } from '../components/VideoInView'
@@ -369,6 +370,16 @@ export function ProjectsPage() {
                           <img
                             className={styles.media}
                             src={project.cover.src}
+                            srcSet={
+                              project.cover.type === 'image'
+                                ? resolveSrcSet(project.cover.src, project.cover.srcSet)
+                                : undefined
+                            }
+                            sizes={
+                              project.cover.type === 'image'
+                                ? (project.cover.sizes ?? DEFAULT_CARD_SIZES)
+                                : undefined
+                            }
                             alt={project.cover.alt}
                             width={800}
                             height={600}

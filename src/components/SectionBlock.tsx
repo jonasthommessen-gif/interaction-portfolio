@@ -9,6 +9,7 @@ import type {
   SectionSubBlock,
 } from '../types/cms'
 import { formatSectionBody } from '../lib/formatSectionBody'
+import { DEFAULT_MEDIA_SIZES, resolveSrcSet } from '../lib/mediaSrcSet'
 import { normalizeParticipants, participantsHasData } from '../lib/sectionParticipants'
 import { VideoInView } from './VideoInView'
 import { SectionCarousel } from './SectionCarousel'
@@ -264,6 +265,8 @@ function MediaBlock({
     <div className={wrapClass}>
       <img
         src={media.src}
+        srcSet={resolveSrcSet(media.src, media.srcSet)}
+        sizes={media.sizes ?? DEFAULT_MEDIA_SIZES}
         alt={media.alt ?? ''}
         className={mediaClass}
         style={positionStyle}
@@ -406,6 +409,8 @@ function ScrollMediaWrap({
         ) : (
           <img
             src={media.src}
+            srcSet={resolveSrcSet(media.src, media.srcSet)}
+            sizes={media.sizes ?? DEFAULT_MEDIA_SIZES}
             alt={media.alt ?? ''}
             className={styles.scrollXMedia}
             loading={loading}
@@ -595,6 +600,8 @@ function SectionLayoutSlice({
               <figure key={i} className={styles.galleryItem}>
                 <img
                   src={item.src}
+                  srcSet={resolveSrcSet(item.src, item.srcSet)}
+                  sizes={item.sizes ?? DEFAULT_MEDIA_SIZES}
                   alt={item.alt ?? ''}
                   className={styles.galleryImg}
                   loading={imageLoading}

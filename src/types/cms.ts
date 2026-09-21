@@ -61,11 +61,24 @@ export type SectionDisplayOptions = {
 export type SectionMediaAsset = {
   type: 'image' | 'video'
   src: string
+  /** Optional HTML srcset (from optimized WebP variants). */
+  srcSet?: string
+  /** Optional sizes hint for responsive selection. */
+  sizes?: string
   alt?: string
   poster?: string
   objectPosition?: string
   objectScale?: number
   objectRotation?: number
+}
+
+/** Gallery strip item. */
+export type SectionGalleryItem = {
+  src: string
+  srcSet?: string
+  sizes?: string
+  alt?: string
+  caption?: string
 }
 
 /** Partner / org for overview: prefer `logo` upload; `logoSrc`/`logoAlt` kept for older JSON. */
@@ -120,7 +133,7 @@ export type SectionSubBlock = {
   body?: string
   media?: SectionMediaAsset
   mediaMobile?: SectionMediaAsset
-  gallery?: { src: string; alt?: string; caption?: string }[]
+  gallery?: SectionGalleryItem[]
   interactive?: SectionInteractive
 }
 
@@ -131,7 +144,7 @@ export type SectionContent = {
   media?: SectionMediaAsset
   /** Optional portrait-friendly asset; shown below 819px when set, instead of `media`. */
   mediaMobile?: SectionMediaAsset
-  gallery?: { src: string; alt?: string; caption?: string }[]
+  gallery?: SectionGalleryItem[]
   interactive?: SectionInteractive
   display?: SectionDisplayOptions
   sideInfo?: SectionSideInfo
@@ -141,7 +154,16 @@ export type SectionContent = {
 
 export type ProjectCoverMedia =
   | { type: 'video'; src: string; poster?: string; objectPosition?: string; objectScale?: number; objectRotation?: number }
-  | { type: 'image'; src: string; alt: string; objectPosition?: string; objectScale?: number; objectRotation?: number }
+  | {
+      type: 'image'
+      src: string
+      alt: string
+      srcSet?: string
+      sizes?: string
+      objectPosition?: string
+      objectScale?: number
+      objectRotation?: number
+    }
 
 export type ProjectRow = {
   id: string

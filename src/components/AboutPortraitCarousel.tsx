@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { resolveSrcSet } from '../lib/mediaSrcSet'
 import styles from './AboutPortraitCarousel.module.css'
 
 export type PortraitSlide = {
   src: string
+  srcSet?: string
+  sizes?: string
   alt?: string
 }
 
@@ -72,6 +75,8 @@ export function AboutPortraitCarousel({ portraits, enableSwipe = false }: Props)
       <img
         key={`${current.src}-${fadeKey}`}
         src={current.src}
+        srcSet={resolveSrcSet(current.src, current.srcSet)}
+        sizes={current.sizes ?? 'min(100vw, 520px)'}
         alt={current.alt ?? ''}
         className={styles.image}
         onError={(e) => {

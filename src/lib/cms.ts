@@ -422,9 +422,56 @@ export async function updateSiteSettings(patch: {
   return { error: null }
 }
 
-/** Admin: upload a file to portfolio-media and return its public URL. */
-export async function uploadPortfolioMedia(file: File, folder = 'archive'): Promise<{ url?: string; error: string | null }> {
+/** Admin: upload a file to portfolio-media and return its public URL.
+ * Images are optimized to WebP variants (640/1280/1920); videos upload as-is.
+ */
+export async function uploadPortfolioMedia(
+  file: File,
+  folder = 'archive',
+): Promise<{ url?: string; srcSet?: string; width?: number; height?: number; error: string | null }> {
   if (!supabase) return { error: 'Database not configured' }
+
+  const { optimizeImageFile, pickPrimaryVariantWidth } = await import('./optimizeImageUpload')
+  const optimized = await optimizeImageFile(file)
+
+  if (optimized) {
+    const primaryW = pickPrimaryVariantWidth(optimized.blobs)
+    if (!primaryW || !optimized.blobs[primaryW]) {
+      // Fall through to raw upload
+    } else {
+      const id = crypto.randomUUID()
+      const entries = (Object.entries(optimized.blobs) as [string, Blob][]).filter(([, b]) => !!b)
+      const uploaded: { width: number; url: string }[] = []
+
+      for (const [wStr, blob] of entries) {
+        const w = Number(wStr)
+        const path = `${folder}/${id}-${w}.webp`
+        const { error } = await supabase.storage.from('portfolio-media').upload(path, blob, {
+          cacheControl: '31536000',
+          upsert: false,
+          contentType: 'image/webp',
+        })
+        if (error) {
+          console.warn('CMS upload media variant:', error)
+          return { error: error.message }
+        }
+        const { data } = supabase.storage.from('portfolio-media').getPublicUrl(path)
+        uploaded.push({ width: w, url: data.publicUrl })
+      }
+
+      uploaded.sort((a, b) => a.width - b.width)
+      const primary = uploaded.find((u) => u.width === primaryW) ?? uploaded[uploaded.length - 1]!
+      const srcSet = uploaded.map((u) => `${u.url} ${u.width}w`).join(', ')
+      return {
+        url: primary.url,
+        srcSet,
+        width: optimized.width,
+        height: optimized.height,
+        error: null,
+      }
+    }
+  }
+
   const ext = file.name.split('.').pop() || 'bin'
   const path = `${folder}/${crypto.randomUUID()}.${ext}`
   const { error } = await supabase.storage.from('portfolio-media').upload(path, file, {

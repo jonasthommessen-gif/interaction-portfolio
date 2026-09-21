@@ -22,7 +22,7 @@ type AboutOverlayProps = {
 }
 
 const MOBILE_BREAKPOINT = '(max-width: 820px)'
-const DEFAULT_PORTRAIT_SRC = '/images/placeholders/IMG_7240.JPG'
+const DEFAULT_PORTRAIT_SRC = '/images/placeholders/IMG_7240.webp'
 
 function resolvedSettings(raw: SiteSettings | null) {
   const legacySrc = raw?.about_portrait_src ?? null
