@@ -13,7 +13,6 @@ function getPageMeta(pathname: string): { title: string; description: string } {
   if (pathname === '/') return { title: SITE_TITLE, description: DEFAULT_DESCRIPTION }
   if (pathname === '/projects') return { title: `Projects | ${SITE_TITLE}`, description: 'Project case studies and prototypes.' }
   if (pathname === '/about') return { title: `About | ${SITE_TITLE}`, description: 'About Jonas Thommessen and how to get in touch.' }
-  if (pathname === '/archive') return { title: `Archive | ${SITE_TITLE}`, description: 'Archive of work and experiments.' }
   const projectMatch = pathname.match(/^\/projects\/(.+)$/)
   if (projectMatch) {
     const project = getProjectBySlug(projectMatch[1])

@@ -110,12 +110,6 @@ export function Navbar({ deferLogoRive = false }: { deferLogoRive?: boolean }) {
                   Projects
                 </NavPill>
                 <NavPill
-                  to="/archive"
-                  onSamePageTap={isMobile ? () => setIsMobileNavExpanded(false) : undefined}
-                >
-                  Archive
-                </NavPill>
-                <NavPill
                   to="/about"
                   onSamePageTap={isMobile ? () => setIsMobileNavExpanded(false) : undefined}
                 >

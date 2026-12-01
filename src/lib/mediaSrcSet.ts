@@ -26,6 +26,3 @@ export const DEFAULT_MEDIA_SIZES =
 
 export const DEFAULT_CARD_SIZES =
   '(max-width: 819px) 100vw, (max-width: 1200px) 33vw, 400px'
-
-export const DEFAULT_ARCHIVE_CARD_SIZES =
-  '(max-width: 819px) 90vw, 420px'
