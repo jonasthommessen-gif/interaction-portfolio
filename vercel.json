@@ -1,7 +1,8 @@
 {
   "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/$1" },
     { "source": "/rive/:path*", "destination": "/rive/:path*" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
   "headers": [
     {
@@ -48,7 +49,7 @@
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; connect-src 'self' https://unpkg.com https://celestrak.org https://*.supabase.co https://rumpzhoutzyxrytrmzok.supabase.co; img-src 'self' data: blob: https://*.supabase.co; media-src 'self' blob: https://*.supabase.co; worker-src 'self' blob:; frame-ancestors 'none'"
+          "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; connect-src 'self' https://unpkg.com https://celestrak.org https://*.neon.tech https://*.neondatabase.com; img-src 'self' data: blob: https://*.neon.tech https://*.neondatabase.com https://*.amazonaws.com; media-src 'self' blob: https://*.neon.tech https://*.neondatabase.com https://*.amazonaws.com; worker-src 'self' blob:; frame-ancestors 'none'"
         }
       ]
     }

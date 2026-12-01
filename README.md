@@ -3,8 +3,8 @@
 ## Architecture
 
 - **Entry**: `index.html` loads `src/main.tsx`, which mounts `App` (with ErrorBoundary and React Router) on `#root`.
-- **Routes**: SPA with lazy-loaded pages (Home, Projects, Project detail, Archive, About, 404). Layout (`AppLayout`) provides Navbar, loading gate, and TLE-based readiness.
-- **Data**: Static content in `src/content/` (projects, archive). Satellite TLE data from CelesTrak API via `useTLEData` (cached, 6h refresh; static fallback when fetch fails).
+- **Routes**: SPA with lazy-loaded pages (Home, Projects, Project detail, About, 404). Layout (`AppLayout`) provides Navbar, loading gate, and TLE-based readiness.
+- **Data**: CMS via Vercel `/api` → Neon Postgres + object storage (`src/lib/cms.ts`). Static fallback in `src/content/projects`. Satellite TLE data from CelesTrak API via `useTLEData` (cached, 6h refresh; static fallback when fetch fails). See [docs/NEON_SETUP.md](docs/NEON_SETUP.md).
 - **Tests**: `npm run test` (watch), `npm run test:run`, `npm run test:coverage`. Unit tests for `satelliteMath`, `projects`, `curatedSats`, and `satelliteOverlayUtils`.
 
 ## Asset conventions (recommended)

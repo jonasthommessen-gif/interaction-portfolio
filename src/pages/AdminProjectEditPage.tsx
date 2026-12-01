@@ -246,7 +246,7 @@ export function AdminProjectEditPage() {
     if (error) {
       const hint =
         /check constraint|violates check/i.test(error) && addSectionLayout === 'project-overview'
-          ? `${error} Run migration 011 (project_sections layout check) on your Supabase project, e.g. paste supabase/migrations/011_project_section_overview_layout.sql into the SQL editor.`
+          ? `${error} Ensure Neon migrations/001_portfolio_schema.sql includes the full project_sections layout check (including project-overview).`
           : error
       setSectionError(hint)
       return
@@ -327,7 +327,7 @@ export function AdminProjectEditPage() {
     if (error) {
       const hint =
         /check constraint|violates check/i.test(error) && layout === 'project-overview'
-          ? `${error} Run migration 011 (project_sections layout check) on your Supabase project, e.g. paste supabase/migrations/011_project_section_overview_layout.sql into the SQL editor.`
+          ? `${error} Ensure Neon migrations/001_portfolio_schema.sql includes the full project_sections layout check (including project-overview).`
           : error
       setSectionError(hint)
       loadSections(row.id)

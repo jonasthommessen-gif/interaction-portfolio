@@ -82,7 +82,7 @@ export function AdminAboutPage() {
       {dbMissing && (
         <p className={styles.error}>
           Could not load settings — migration may not be applied. Run{' '}
-          <code>014_about_content.sql</code> in the Supabase SQL Editor, then reload.
+          <code>migrations/001_portfolio_schema.sql</code> against Neon, then reload.
         </p>
       )}
       <form onSubmit={handleSubmit} className={editStyles.form}>

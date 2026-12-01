@@ -1,5 +1,5 @@
 /**
- * Types for CMS data (Supabase). Used by admin and public site when reading from API.
+ * Types for CMS data (Neon via /api). Used by admin and public site when reading from API.
  */
 
 export const SECTION_LAYOUTS = [
@@ -201,32 +201,6 @@ export type ProjectSectionRow = {
   updated_at: string
 }
 
-export type ArchivePostRow = {
-  id: string
-  title: string
-  description: string
-  tags: string[]
-  categories: string[]
-  duration: string
-  cover_src: string
-  visible?: boolean
-  order?: number
-  created_at: string
-  updated_at: string
-}
-
-export type ArchiveMediaRow = {
-  id: string
-  archive_id: string
-  order: number
-  type: 'image' | 'video'
-  src: string
-  alt: string | null
-  object_fit: string | null
-  object_position: string | null
-  created_at: string
-}
-
 /** Normalized project for the public site (matches existing Project type + sections). */
 export type Project = {
   /** Present when loaded from DB (admin); absent for static fallback. */
@@ -249,19 +223,4 @@ export type Project = {
     content: SectionContent
     order: number
   }[]
-}
-
-/** Normalized archive item for the public site (matches existing ArchiveProject + categories + typed media). */
-export type ArchiveProject = {
-  id: string
-  title: string
-  description: string
-  tags: string[]
-  categories: string[]
-  duration: string
-  cover: string
-  visible: boolean
-  order: number
-  images: string[]
-  media: { type: 'image' | 'video'; src: string; alt?: string; objectFit?: string; objectPosition?: string }[]
 }

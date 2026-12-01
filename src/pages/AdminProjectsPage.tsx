@@ -502,12 +502,12 @@ export function AdminProjectsPage() {
         <div className={styles.staticHintBlock}>
           {staticReason === 'no-env' && (
             <p className={styles.staticHint}>
-              Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env and restart the dev server.
+              Neon is not configured. Set DATABASE_URL (and related env) for the API, then restart. See docs/NEON_SETUP.md.
             </p>
           )}
           {staticReason === 'error' && (
             <p className={styles.staticHint}>
-              Database error: {staticErrorMessage ?? 'Unknown'}. Check that the migration was run (see docs/SUPABASE_SETUP.md).
+              Database error: {staticErrorMessage ?? 'Unknown'}. Check that the migration was run (see docs/NEON_SETUP.md).
             </p>
           )}
           {staticReason === 'empty' && (

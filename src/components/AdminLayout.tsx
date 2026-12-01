@@ -1,31 +1,39 @@
 import { useEffect, useState, Suspense } from 'react'
 import { Outlet, useNavigate, NavLink } from 'react-router-dom'
-import type { Session } from '@supabase/supabase-js'
-import { supabase } from '../lib/supabase'
 import styles from './AdminLayout.module.css'
 
+type SessionState = { authenticated: boolean }
+
+async function fetchSession(): Promise<SessionState> {
+  try {
+    const res = await fetch('/api/auth/session', { credentials: 'include' })
+    if (!res.ok) return { authenticated: false }
+    return (await res.json()) as SessionState
+  } catch {
+    return { authenticated: false }
+  }
+}
+
 export function AdminLayout() {
-  const [session, setSession] = useState<Session | null>(null)
+  const [session, setSession] = useState<SessionState | null>(null)
   const [loading, setLoading] = useState(true)
   const navigate = useNavigate()
 
   useEffect(() => {
-    if (!supabase) {
-      setLoading(false)
-      return
-    }
-    supabase.auth.getSession().then(({ data: { session: s } }) => {
-      setSession(s ?? null)
-      setLoading(false)
+    let cancelled = false
+    fetchSession().then((s) => {
+      if (!cancelled) {
+        setSession(s)
+        setLoading(false)
+      }
     })
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, s) => setSession(s ?? null))
-    return () => subscription.unsubscribe()
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   const handleSignOut = async () => {
-    await supabase?.auth.signOut()
+    await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' })
     navigate('/about')
   }
 
@@ -37,7 +45,7 @@ export function AdminLayout() {
     )
   }
 
-  if (!session) {
+  if (!session?.authenticated) {
     return (
       <main className={styles.page}>
         <p className={styles.message}>Not logged in.</p>
@@ -60,14 +68,11 @@ export function AdminLayout() {
           <NavLink to="/admin/projects" className={({ isActive }) => (isActive ? styles.navLinkActive : styles.navLink)}>
             Projects
           </NavLink>
-          <NavLink to="/admin/archive" className={({ isActive }) => (isActive ? styles.navLinkActive : styles.navLink)}>
-            Archive
-          </NavLink>
           <NavLink to="/admin/about" className={({ isActive }) => (isActive ? styles.navLinkActive : styles.navLink)}>
             About
           </NavLink>
         </nav>
-        <span className={styles.email}>{session.user?.email}</span>
+        <span className={styles.email}>admin</span>
         <button type="button" className={styles.signOut} onClick={handleSignOut}>
           Log out
         </button>
